@@ -1,201 +1,181 @@
-# jsx-mail-zero
+# zero-mail 📧
 
-> Zero-Dependency JSX Email Library for Edge Runtimes (~1kb)
+> Zero-dependency JSX email rendering for any JS runtime  
+> Works on **Cloudflare Workers, Deno, Bun, Vercel Edge, and Node.js-free** environments.
 
-Cloudflare Workers, Deno, Bun, Vercel Edge, any JS runtime.  
-No React, no Node.js, no TailwindCSS, no heavy build pipeline.
+`zero-mail` lets you write **transactional emails in JSX** 🎨 and turn them into **safe HTML** ✅ via `renderEmail`.  
+It focuses on **email-safe patterns** (tables, inline styles, no unsafe CSS) and keeps the core **small and dependency-free** 📦.
 
-## 🎯 Goal
+[![npm][badge-npm]][link-npm]
 
-Write transactional emails with JSX/TSX, compile them to **safe HTML** on the edge, and send via any email API (`fetch` only).  
-The library is just **a small JSX runtime + renderer + email safety compiler**.
+[badge-npm]: https://img.shields.io/npm/v/zero-mail?style=flat-square
+[link-npm]: https://www.npmjs.com/package/zero-mail
 
-## 📦 Public API
+## Install ⚙️
+
+```sh
+npm install zero-mail
+```
+
+If you want optional token adapters (Tailwind CSS / Style Dictionary) 🎯:
+
+```sh
+npm install @zero-mail/tailwindcss
+npm install @zero-mail/style-directory
+```
+
+## Basic usage ✉️
+
+Write emails in JSX, then call `renderEmail` to get an HTML string you can send via any API 📲.
 
 ```tsx
-/** @jsxImportSource jsx-mail-zero */
+/** @jsxImportSource zero-mail */
 
-import { Email, Section, Text, Button, Image, Spacer, renderEmail } from 'jsx-mail-zero';
+import { Email, Section, Text, Button, renderEmail } from 'zero-mail';
 
-type Props = { name: string };
-
-export const WelcomeEmail = ({ name }: Props) => (
-  <Email preview="Welcome to our app">
+const WelcomeEmail = ({ name }: { name: string }) => (
+  <Email preview="Welcome to zero-mail 👋">
     <Section>
-      <Text>Hello {name}</Text>
-      <Spacer height="20px" />
-      <Button href="https://example.com">Open dashboard</Button>
+      <Text>Hello {name}! 🌟</Text>
+      <Button href="https://example.com">Open dashboard 🚀</Button>
+    </Section>
+  </Email>
+);
+
+// => '<!DOCTYPE html><html>...'
+const html = renderEmail(<WelcomeEmail name="Babie" />);
+```
+
+You can send it with any email provider that accepts HTML strings 📬.
+
+```ts
+const res = await fetch('https://api.resend.com/emails', {
+  method: 'POST',
+  headers: {
+    'Authorization': `Bearer ${RESEND_API_KEY}`,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    from: 'app@example.com',
+    to: 'user@example.com',
+    subject: 'Welcome 👋',
+    html,
+  }),
+});
+```
+
+## Core API 💡
+
+```ts
+import {
+  renderEmail,
+  renderText,
+  Email,
+  Section,
+  Text,
+  Button,
+  Image,
+  Spacer,
+} from 'zero-mail';
+```
+
+- `renderEmail(jsxNode, options?)`  
+  Renders JSX trees to HTML strings, with email-safe compiler rules ⚙️.
+
+- `renderText(jsxNode)` (optional)  
+  Generates a **plain text version** of the email for fallback clients 📜.
+
+- primitive components  
+  `Email`, `Section`, `Text`, `Button`, `Image`, `Spacer`, and more 🧩.
+
+Design principles:
+
+- Zero dependency 🌱
+- ESM-first ♻️
+- Works on edge runtimes (no Node.js APIs) 🌐
+- JSX only for email HTML, not full UI 📱
+
+## Optional adapters 🧩
+
+`zero-mail` is built to work with your existing **design-token systems** 🎨.
+
+### Tailwind CSS adapter 🎨
+
+Reads Tailwind theme palettes and exposes them as semantic tokens 🔤.
+
+```ts
+import { createTailwindThemeAdapter } from 'zero-mail/tailwindcss';
+import twConfig from '../tailwind.config';
+
+const theme = createTailwindThemeAdapter(twConfig);
+
+const WelcomeEmail = ({ name }: { name: string }) => (
+  <Email theme={theme} preview="Welcome to zero-mail 🌈">
+    <Section>
+      <Button tone="primary" href="https://example.com">
+        Open dashboard 🚀
+      </Button>
     </Section>
   </Email>
 );
 ```
 
+Purpose:
+
+- Consume `colors`, `spacing`, `borderRadius`, `fontSize` from Tailwind 🎨
+- Generate semantic theme objects (`primary`, `text`, `background`, `surface`, etc.)
+
+### Style Dictionary adapter 🎯
+
+Reads Style Dictionary token outputs and maps them to email theme tokens 🔢.
+
 ```ts
-const html = renderEmail(<WelcomeEmail name="User" />, {
-  pretty: true,
-  lang: 'en',
-  compat: 'strict',
-});
+import { createStyleDirectoryThemeAdapter } from 'zero-mail/style-directory';
+import tokens from '../tokens/email.json';
+
+const theme = createStyleDirectoryThemeAdapter(tokens);
 ```
 
-## 🧱 Architecture (3 Layers)
+Purpose:
 
-1. **JSX Runtime**  
-   Implements `jsx`, `jsxs`, `Fragment` to build a virtual node tree.  
-   Output format is minimal (no hooks, no effects) and optimized for HTML string rendering.
+- Plug into existing Style Dictionary workflows 🔄
+- Normalize and semantic‑label token values for emails 📊
 
-2. **Renderer**  
-   Converts virtual nodes to HTML string.  
-   - `style={{ fontSize: '16px', lineHeight: '1.5' }}` → `style="..."`  
-   - text escape, attributes serialization, proper nesting.
+Both adapters:
 
-3. **Email Compiler**  
-   Applies **email safety rules** to the HTML output:
-   - forbid or warn on dangerous CSS (`position`, `float`, `grid`, `flex`, etc.)
-   - rewrite or strip unsafe shorthand CSS
-   - add Outlook/IE conditional comments if needed
-   - inject `preview` text when available
-   - optional minify / pretty-print
+- are optional 🔀
+- do not belong in the base `zero-mail` bundle 📦
+- produce the same `ZeroMailTheme` shape 🧩
 
-## 🧩 Core Components
+## Why this structure? 🤔
 
-Implement via TSX; all are just simple wrappers around `style` and semantic props.
+- `zero-mail` is the **public package** and entrypoint 🏁.
+- Implementations live in `@zero-mail/core`, `@zero-mail/tailwindcss`, `@zero-mail/style-directory` 🧱.
+- You only install what you need, and bundlers can **tree-shake unused adapters** 🌳.
 
-- `<Email preview lang>`: root, adds DOCTYPE, meta, lang, body wrapper.
-- `<Section>`: table-based section (`role="presentation"`).
-- `<Row>`: `<tr>`.
-- `<Column>`: `<td>` with safe padding and alignment.
-- `<Text>`: `<div>` with readable font-size, line-height, line-height, etc.
-- `<Button href>`: `<a>` with safe inline styles, no `:hover` or animations.
-- `<Image alt width height>`: `<img>` with mandatory `alt`, width, height.
-- `<Spacer height width>`: invisible div/space helper.
+Recommended install per use case 🛠️:
 
-Use props only for **variants**, not for arbitrary CSS:
+- JSX-only email rendering:
+  ```sh
+  npm install zero-mail
+  ```
+- With Tailwind tokens:
+  ```sh
+  npm install zero-mail @zero-mail/tailwindcss
+  ```
+- With Style Dictionary tokens:
+  ```sh
+  npm install zero-mail @zero-mail/style-directory
+  ```
 
-```tsx
-<Button tone="primary" size="md" href="https://example.com">
-  Click me
-</Button>
-```
+## See also 📚
 
-## 🚫 Email Safety Rules
+- `DESIGN.md` – architecture and token-integration strategy 🧩
+- `@zero-mail/core` – detailed design of the JSX runtime and compiler 🧠
+- `@zero-mail/tailwindcss` – Tailwind theme adapter README 🎨
+- `@zero-mail/style-directory` – Style Dictionary adapter README 🎯
 
-These rules are **enforced at runtime/cooktime**, not just docs.  
-When unsafe patterns are detected, the library can either strip them or throw/warn (dev vs prod option).
+---
 
-- **forbid** (or strip, with warning):
-  - `position`, `float`, `display: grid|flex`, `transform`, `transition`, `animation`, `box-shadow`
-  - `margin` shorthand, prefer `marginTop`, `marginRight`, etc.
-  - `font-family` with web-only fonts (require you to define fallbacks)
-- table attributes:
-  - add `role="presentation"` to layout tables automatically
-  - add `cellpadding="0"` and `cellspacing="0"`
-- images: require `alt`, `width`, `height`; warn on missing
-- `class`:
-  - forbid raw `className` for email layout
-  - allow only via **component variants** (`<Text variant="warning" />`), turned into safe inline styles
-
-These rules can be toggled by `compat` modes:
-
-- `"strict"`: aggressive stripping, maximum compatibility.
-- `"loose"`: just warnings, minimal stripping.
-
-## 🧰 Styling Strategy (No Tailwind)
-
-No Tailwind, no CSS-in-JS, no PostCSS.  
-Only **`style` prop as object** and **component variants**.
-
-- base: `style={{ fontSize: '16px', lineHeight: '24px' }}`.
-- variants: `<Button tone="primary">` → built-in combinations of `bg`, `color`, `border`, `padding`.
-
-High-level idea: treat JSX as a **typed email template engine**, not as a general UI framework.
-
-## 🌐 Runtime Requirements
-
-- **Cloudflare Workers / any JS edge runtime**
-- The library:
-  - does not import `react`
-  - does not import `node:` modules
-  - does not require bundler to run (but may use TS compiler)
-  - works as ES module: `import { renderEmail } from 'jsx-mail-zero';`
-
-Building your own email HTML string from JSX feels like using `ReactDOM` or `@jsx-email/core`,  
-but **only for one thing: email HTML**.
-
-## 💡 Design Principles
-
-- **Zero deps**: only TypeScript compiler/runtime. No React, no Node.js APIs, no CSS frameworks.
-- **Size**: ~1kb (min+gzip). Focus on the core: `jsx runtime + renderer + compiler`.
-- **Worker/edge-first**: no file I/O, no `fs`, no `process` — just `fetch`-style usage.
-- **Email-first**: the API gently pushes you toward email-safe patterns (tables, inline styles, strict layout).
-- **Type-safe**: full TSX support, strong typing for props, no `any`.
-
-## 📁 File Structure (Chicago-style / 1-package design)
-
-```text
-jsx-mail-zero/
-├── src/
-│   ├── jsx-runtime.ts
-│   ├── render-to-string.ts
-│   ├── email-compiler.ts
-│   ├── types.ts
-│   └── components/
-│       ├── index.ts
-│       ├── Email.tsx
-│       ├── Section.tsx
-│       ├── Text.tsx
-│       ├── Button.tsx
-│       ├── Image.tsx
-│       └── Spacer.tsx
-├── examples/
-│   └── welcome.tsx
-├── README.md
-└── package.json
-```
-
-No tests yet; tests are optional for v0.1.
-
-## 🚀 Usage Example (Edge-Style)
-
-```tsx
-// in your CF Worker / edge handler
-
-import { renderEmail } from 'jsx-mail-zero';
-import { WelcomeEmail } from './emails/WelcomeEmail';
-
-async function handleEmailRequest() {
-  const name = 'User';
-  const html = renderEmail(<WelcomeEmail name={name} />);
-
-  // send via any API
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: 'app@example.com',
-      to: 'user@example.com',
-      subject: 'Welcome',
-      html,
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error('Failed to send email');
-  }
-
-  return new Response('OK');
-}
-```
-
-## 📈 Future Extensions
-
-- `renderText()` for plain-text version.
-- some `Outlook` helper for conditional comments.
-- embed images as `` URLs (optional).
-- theme system: dark/light color sets.
-- typing utilities for `Email` variant.  
-
-But even `v0.1` is **the smallest jsx-mail-zero possible**: jsx runtime + renderer + safety compiler.
+`zero-mail` aims to be the **smallest, most portable JSX email engine** you can drop into any JS runtime 🌐.  
+If you want to contribute, please open an issue or PR 💬.
